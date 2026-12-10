@@ -70,30 +70,41 @@ export default function App() {
 
   useEffect(() => {
     refreshData();
-    const socket = createSocketConnection();
+    const isLocalHost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+    let socket = null;
+    let pollTimer = null;
 
-    const onRefreshEvent = () => refreshData();
-    socket.on('telemetry:tick', onRefreshEvent);
-    socket.on('network:updated', onRefreshEvent);
-    socket.on('order:updated', onRefreshEvent);
-    socket.on('disaster:created', onRefreshEvent);
-    socket.on('request:created', onRefreshEvent);
-    socket.on('supplier:updated', onRefreshEvent);
-    socket.on('vehicle:updated', onRefreshEvent);
-    socket.on('system:reset', onRefreshEvent);
-    socket.on('simulation:toggled', onRefreshEvent);
+    if (isLocalHost) {
+      socket = createSocketConnection();
+      const onRefreshEvent = () => refreshData();
+      socket.on('telemetry:tick', onRefreshEvent);
+      socket.on('network:updated', onRefreshEvent);
+      socket.on('order:updated', onRefreshEvent);
+      socket.on('disaster:created', onRefreshEvent);
+      socket.on('request:created', onRefreshEvent);
+      socket.on('supplier:updated', onRefreshEvent);
+      socket.on('vehicle:updated', onRefreshEvent);
+      socket.on('system:reset', onRefreshEvent);
+      socket.on('simulation:toggled', onRefreshEvent);
 
-    socket.on('swarm:run_completed', (summary) => {
-      if (summary?.runId) setActiveRunId(summary.runId);
-      if (summary?.order) setSelectedOrder(summary.order);
-      notify(
-        `Swarm ${summary.runId}: ${summary.order?.orderId} → ${summary.order?.status}`,
-        summary.order?.status === 'Pending Approval' ? 'warn' : 'success'
-      );
-      refreshData();
-    });
+      socket.on('swarm:run_completed', (summary) => {
+        if (summary?.runId) setActiveRunId(summary.runId);
+        if (summary?.order) setSelectedOrder(summary.order);
+        notify(
+          `Swarm ${summary.runId}: ${summary.order?.orderId} → ${summary.order?.status}`,
+          summary.order?.status === 'Pending Approval' ? 'warn' : 'success'
+        );
+        refreshData();
+      });
+    } else {
+      // Serverless deployments (e.g. Vercel) use periodic polling instead of persistent WebSockets
+      pollTimer = setInterval(refreshData, 6000);
+    }
 
-    return () => socket.disconnect();
+    return () => {
+      if (socket) socket.disconnect();
+      if (pollTimer) clearInterval(pollTimer);
+    };
   }, [refreshData, notify]);
 
   const canEdit = Boolean(auth?.token && ['commander', 'operator'].includes(auth?.user?.role));

@@ -32,6 +32,12 @@ export async function connectDatabase() {
     }
   }
 
+  if (process.env.VERCEL && env.mongoUri.includes('127.0.0.1')) {
+    throw new Error(
+      'External MONGO_URI is required on Vercel serverless deployments (127.0.0.1 and embedded MongoDB cannot run in serverless functions).'
+    );
+  }
+
   const { MongoMemoryServer } = await import('mongodb-memory-server');
   memoryServer = await MongoMemoryServer.create({
     instance: { dbName: 'resqflow' },
